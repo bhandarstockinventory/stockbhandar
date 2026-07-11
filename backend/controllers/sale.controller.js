@@ -1,4 +1,5 @@
 const SaleModel = require('../models/sale.model');
+const SessionModel = require('../models/session.model');
 
 const SaleController = {
   /**
@@ -7,15 +8,26 @@ const SaleController = {
    */
   async create(req, res) {
     try {
-      const { items, discountAmount, paymentType } = req.body;
+      const { items, discountAmount, paymentType, customerId } = req.body;
 
       if (!items || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'items array is required and must not be empty.' });
+      }
+      
+      if (paymentType === 'Customer Account' && !customerId) {
+        return res.status(400).json({ error: 'Customer selection is required when checking out on credit.' });
+      }
+
+      const session = await SessionModel.getActiveSession(req.user.businessId, req.user.userId);
+      if (!session) {
+        return res.status(400).json({ error: 'Cannot process sale: No active POS session found.' });
       }
 
       const sale = await SaleModel.createSale({
         businessId: req.user.businessId,
         userId: req.user.userId,
+        sessionId: session.id,
+        customerId,
         items,
         discountAmount: discountAmount || 0,
         paymentType: paymentType || 'cash',

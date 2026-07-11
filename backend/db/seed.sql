@@ -15,7 +15,7 @@ VALUES (
   1,
   'Admin User',
   '9999999999',
-  '$2b$10$7Q6KjGzKrZ5Q6KjGzKrZ5OeYz6LZvE2jF8tRnKqWdY0mH3pX1uGi2',
+  '$2b$10$cl0l1icsH0.TbJT2Zk4I6eUHtnrDXPLAxx8YvLGEfB02pdZ5EYaKq',
   'owner'
 ) ON CONFLICT (phone) DO NOTHING;
 

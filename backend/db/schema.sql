@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS products (
   gst_percent         NUMERIC(5,2) DEFAULT 0,
   stock               INTEGER NOT NULL DEFAULT 0,
   low_stock_threshold INTEGER DEFAULT 10,
+  category            VARCHAR(100) DEFAULT 'General',
   created_at          TIMESTAMPTZ DEFAULT NOW(),
   updated_at          TIMESTAMPTZ DEFAULT NOW()
 );

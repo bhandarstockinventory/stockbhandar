@@ -5,7 +5,7 @@ const SaleModel = {
    * Creates a sale with line items in a single transaction.
    * Also decrements product stock and logs inventory changes.
    */
-  async createSale({ businessId, userId, items, discountAmount = 0, paymentType = 'cash' }) {
+  async createSale({ businessId, userId, sessionId, customerId, items, discountAmount = 0, paymentType = 'cash' }) {
     const client = await pool.connect();
 
     try {
@@ -28,7 +28,8 @@ const SaleModel = {
           throw new Error(`Insufficient stock for "${product.name}". Available: ${product.stock}`);
         }
 
-        const lineTotal = parseFloat(product.price) * item.quantity;
+        const activeUnitPrice = item.unitPrice !== undefined ? parseFloat(item.unitPrice) : parseFloat(product.price);
+        const lineTotal = activeUnitPrice * item.quantity;
         const lineGst = lineTotal * (parseFloat(product.gst_percent) / 100);
         subtotal += lineTotal;
         totalGst += lineGst;
@@ -36,20 +37,29 @@ const SaleModel = {
         resolvedItems.push({
           productId: product.id,
           quantity: item.quantity,
-          unitPrice: parseFloat(product.price),
+          unitPrice: activeUnitPrice,
           totalPrice: lineTotal,
         });
       }
 
       const total = subtotal + totalGst - discountAmount;
+      const status = paymentType === 'Customer Account' ? 'CREDIT' : 'PAID';
 
       // 2. Insert sale record
       const { rows: saleRows } = await client.query(
-        `INSERT INTO sales (business_id, user_id, subtotal, discount_amount, gst_amount, total, payment_type)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-        [businessId, userId, subtotal, discountAmount, totalGst, total, paymentType]
+        `INSERT INTO sales (business_id, user_id, session_id, customer_id, status, subtotal, discount_amount, gst_amount, total, payment_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [businessId, userId, sessionId, customerId || null, status, subtotal, discountAmount, totalGst, total, paymentType]
       );
       const sale = saleRows[0];
+      
+      // Update customer debt if credit
+      if (status === 'CREDIT' && customerId) {
+        await client.query(
+          `UPDATE customers SET total_due = total_due + $1 WHERE id = $2 AND business_id = $3`,
+          [total, customerId, businessId]
+        );
+      }
 
       // 3. Insert sale items + decrement stock + log inventory
       for (const item of resolvedItems) {

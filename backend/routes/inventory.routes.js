@@ -1,14 +1,16 @@
 const express = require('express');
 const router = express.Router();
-const authenticate = require('../middleware/auth');
 const InventoryController = require('../controllers/inventory.controller');
+const authMiddleware = require('../middleware/auth');
 
-router.use(authenticate);
+router.use(authMiddleware);
 
-// POST /api/inventory/log
+// Advanced Stock Move endpoints
+router.get('/locations', InventoryController.getLocations);
+router.post('/move', InventoryController.createMove);
+router.get('/moves', InventoryController.getMoves);
+
+// Legacy fallback
 router.post('/log', InventoryController.adjustStock);
-
-// GET /api/inventory/logs?productId=&limit=&offset=
-router.get('/logs', InventoryController.getLogs);
 
 module.exports = router;

@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
 const UserModel = require('../models/user.model');
+const SubscriptionModel = require('../models/subscription.model');
 
 const SALT_ROUNDS = 10;
 
@@ -31,21 +32,26 @@ const AuthController = {
       );
       const businessId = bizRows[0].id;
 
-      // Hash password and create user
+      // Create user
       const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
       const user = await UserModel.create({ businessId, name, phone, passwordHash, role: 'owner' });
+
+      // Create default Pro subscription
+      await SubscriptionModel.createDefaultSubscription(businessId);
+      const modules = await SubscriptionModel.getEnabledModules(businessId);
+      const subscription = await SubscriptionModel.getActiveSubscription(businessId);
 
       // Issue JWT
       const token = jwt.sign(
         { userId: user.id, businessId, role: user.role },
-        process.env.JWT_SECRET,
+        process.env.JWT_SECRET || 'stockbhandar_secret_mvp',
         { expiresIn: '30d' }
       );
 
       res.status(201).json({
         message: 'Registration successful',
         token,
-        user: { id: user.id, name: user.name, phone: user.phone, role: user.role, businessId },
+        user: { id: user.id, name: user.name, phone: user.phone, role: user.role, businessId, modules, subscription },
       });
     } catch (err) {
       console.error('Register error:', err);
@@ -77,9 +83,12 @@ const AuthController = {
 
       const token = jwt.sign(
         { userId: user.id, businessId: user.business_id, role: user.role },
-        process.env.JWT_SECRET,
+        process.env.JWT_SECRET || 'stockbhandar_secret_mvp',
         { expiresIn: '30d' }
       );
+
+      const modules = await SubscriptionModel.getEnabledModules(user.business_id);
+      const subscription = await SubscriptionModel.getActiveSubscription(user.business_id);
 
       res.json({
         message: 'Login successful',
@@ -91,6 +100,8 @@ const AuthController = {
           role: user.role,
           businessId: user.business_id,
           businessName: user.business_name,
+          modules,
+          subscription,
         },
       });
     } catch (err) {
