@@ -1,4 +1,4 @@
-const SessionModel = require('../models/session.model');
+const { sessionRepo } = require('../repositories');
 
 const SessionController = {
   // POST /api/sessions/open
@@ -8,12 +8,12 @@ const SessionController = {
       const businessId = req.user.businessId;
       const userId = req.user.userId;
 
-      const existing = await SessionModel.getActiveSession(businessId, userId);
+      const existing = await sessionRepo.getActiveSession(businessId, userId);
       if (existing) {
         return res.status(400).json({ error: 'An active session is already open.', session: existing });
       }
 
-      const newSession = await SessionModel.create({ businessId, userId, openingCash });
+      const newSession = await sessionRepo.create({ businessId, userId, openingCash });
       res.status(201).json(newSession);
     } catch (err) {
       console.error('Open Session error:', err);
@@ -27,7 +27,7 @@ const SessionController = {
       const businessId = req.user.businessId;
       const userId = req.user.userId;
       
-      const session = await SessionModel.getActiveSession(businessId, userId);
+      const session = await sessionRepo.getActiveSession(businessId, userId);
       if (!session) {
         return res.status(404).json({ error: 'No active session found.' });
       }
@@ -44,12 +44,12 @@ const SessionController = {
       const businessId = req.user.businessId;
       const userId = req.user.userId;
       
-      const session = await SessionModel.getActiveSession(businessId, userId);
+      const session = await sessionRepo.getActiveSession(businessId, userId);
       if (!session) {
         return res.status(404).json({ error: 'No active session found.' });
       }
 
-      const summary = await SessionModel.getSessionSummary(session.id);
+      const summary = await sessionRepo.getSessionSummary(session.id);
       res.json(summary);
     } catch (err) {
       console.error('Session summary error:', err);
@@ -68,12 +68,12 @@ const SessionController = {
         return res.status(400).json({ error: 'Valid type (IN/OUT) and amount required.' });
       }
 
-      const session = await SessionModel.getActiveSession(businessId, userId);
+      const session = await sessionRepo.getActiveSession(businessId, userId);
       if (!session) {
         return res.status(400).json({ error: 'No active session to record cash movement.' });
       }
 
-      const record = await SessionModel.recordCashIO({
+      const record = await sessionRepo.recordCashIO({
         sessionId: session.id,
         businessId,
         type,
@@ -93,10 +93,10 @@ const SessionController = {
       const businessId = req.user.businessId;
       const userId = req.user.userId;
       
-      const session = await SessionModel.getActiveSession(businessId, userId);
+      const session = await sessionRepo.getActiveSession(businessId, userId);
       if (!session) return res.status(404).json({ error: 'No active session.' });
       
-      const history = await SessionModel.getCashIOHistory(session.id);
+      const history = await sessionRepo.getCashIOHistory(session.id);
       res.json(history);
     } catch (err) {
       console.error('Cash IO history error:', err);
@@ -111,15 +111,15 @@ const SessionController = {
       const businessId = req.user.businessId;
       const userId = req.user.userId;
 
-      const session = await SessionModel.getActiveSession(businessId, userId);
+      const session = await sessionRepo.getActiveSession(businessId, userId);
       if (!session || String(session.id) !== String(sessionId)) {
         return res.status(400).json({ error: 'Invalid or already closed session.' });
       }
 
 
-      const expectedCash = await SessionModel.calculateExpectedCash(sessionId, session.opening_cash);
+      const expectedCash = await sessionRepo.calculateExpectedCash(sessionId, session.opening_cash);
 
-      const closedSession = await SessionModel.closeSession(sessionId, businessId, closingCash, expectedCash, closingNote);
+      const closedSession = await sessionRepo.closeSession(sessionId, businessId, closingCash, expectedCash, closingNote);
       res.json(closedSession);
     } catch (err) {
       console.error('Close session error:', err);

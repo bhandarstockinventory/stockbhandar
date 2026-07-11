@@ -1,4 +1,4 @@
-const DashboardModel = require('../models/dashboard.model');
+const { dashboardRepo } = require('../repositories');
 
 const DashboardController = {
   /**
@@ -7,7 +7,7 @@ const DashboardController = {
    */
   async get(req, res) {
     try {
-      const data = await DashboardModel.getDashboard(req.user.businessId);
+      const data = await dashboardRepo.getDashboard(req.user.businessId);
       res.json(data);
     } catch (err) {
       console.error('Dashboard error:', err);

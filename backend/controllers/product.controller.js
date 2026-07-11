@@ -1,4 +1,4 @@
-const ProductModel = require('../models/product.model');
+const { productRepo } = require('../repositories');
 const path = require('path');
 const fs = require('fs');
 
@@ -20,7 +20,7 @@ const ProductController = {
         lowStock,
       } = req.query;
 
-      const result = await ProductModel.findAll(req.user.businessId, {
+      const result = await productRepo.findAll(req.user.businessId, {
         page: parseInt(page, 10) || 1,
         limit: Math.min(parseInt(limit, 10) || 50, 200), // Cap at 200
         sortBy,
@@ -44,7 +44,7 @@ const ProductController = {
    */
   async getStats(req, res) {
     try {
-      const stats = await ProductModel.getStats(req.user.businessId);
+      const stats = await productRepo.getStats(req.user.businessId);
       res.json(stats);
     } catch (err) {
       console.error('Get product stats error:', err);
@@ -55,7 +55,7 @@ const ProductController = {
   // GET /api/products/categories
   async getCategories(req, res) {
     try {
-      const categories = await ProductModel.getCategories(req.user.businessId);
+      const categories = await productRepo.getCategories(req.user.businessId);
       res.json(categories);
     } catch (err) {
       console.error('Get categories error:', err);
@@ -68,7 +68,7 @@ const ProductController = {
     try {
       const { q } = req.query;
       if (!q) return res.status(400).json({ error: 'Search query (q) is required.' });
-      const products = await ProductModel.search(q, req.user.businessId);
+      const products = await productRepo.search(q, req.user.businessId);
       res.json(products);
     } catch (err) {
       console.error('Search products error:', err);
@@ -79,7 +79,7 @@ const ProductController = {
   // GET /api/products/barcode/:barcode
   async getByBarcode(req, res) {
     try {
-      const product = await ProductModel.findByBarcode(req.params.barcode, req.user.businessId);
+      const product = await productRepo.findByBarcode(req.params.barcode, req.user.businessId);
       if (!product) return res.status(404).json({ error: 'Product not found for this barcode.' });
       res.json(product);
     } catch (err) {
@@ -91,7 +91,7 @@ const ProductController = {
   // GET /api/products/:id
   async getById(req, res) {
     try {
-      const product = await ProductModel.findById(req.params.id, req.user.businessId);
+      const product = await productRepo.findById(req.params.id, req.user.businessId);
       if (!product) return res.status(404).json({ error: 'Product not found.' });
       res.json(product);
     } catch (err) {
@@ -107,7 +107,7 @@ const ProductController = {
       if (!name || price === undefined) {
         return res.status(400).json({ error: 'name and price are required.' });
       }
-      const product = await ProductModel.create({
+      const product = await productRepo.create({
         businessId: req.user.businessId, name, sku, barcode, price, costPrice, gstPercent, stock, lowStockThreshold, category, productType, weight, volume, description, internalNotes, reference, tags, trackInventory, status, hsnCode, unit, allowFractions, imageUrl, sortOrder,
       });
       res.status(201).json(product);
@@ -120,7 +120,7 @@ const ProductController = {
   // PUT /api/products/:id
   async update(req, res) {
     try {
-      const product = await ProductModel.update(req.params.id, req.user.businessId, req.body);
+      const product = await productRepo.update(req.params.id, req.user.businessId, req.body);
       if (!product) return res.status(404).json({ error: 'Product not found.' });
       res.json(product);
     } catch (err) {
@@ -132,7 +132,7 @@ const ProductController = {
   // DELETE /api/products/:id
   async remove(req, res) {
     try {
-      const deleted = await ProductModel.delete(req.params.id, req.user.businessId);
+      const deleted = await productRepo.delete(req.params.id, req.user.businessId);
       if (!deleted) return res.status(404).json({ error: 'Product not found.' });
       res.json({ message: 'Product deleted successfully.' });
     } catch (err) {
@@ -154,7 +154,7 @@ const ProductController = {
       if (!['active', 'draft', 'archived'].includes(status)) {
         return res.status(400).json({ error: 'status must be active, draft, or archived.' });
       }
-      const count = await ProductModel.bulkUpdateStatus(ids, req.user.businessId, status);
+      const count = await productRepo.bulkUpdateStatus(ids, req.user.businessId, status);
       res.json({ message: `${count} product(s) updated to ${status}.`, count });
     } catch (err) {
       console.error('Bulk update status error:', err);
@@ -172,7 +172,7 @@ const ProductController = {
       if (!ids || !Array.isArray(ids) || ids.length === 0) {
         return res.status(400).json({ error: 'ids array is required.' });
       }
-      const count = await ProductModel.bulkDelete(ids, req.user.businessId);
+      const count = await productRepo.bulkDelete(ids, req.user.businessId);
       res.json({ message: `${count} product(s) deleted.`, count });
     } catch (err) {
       console.error('Bulk delete error:', err);
@@ -194,7 +194,7 @@ const ProductController = {
       const businessId = req.user.businessId;
 
       // Verify product belongs to business
-      const product = await ProductModel.findById(productId, businessId);
+      const product = await productRepo.findById(productId, businessId);
       if (!product) return res.status(404).json({ error: 'Product not found.' });
 
       // Create uploads directory if it doesn't exist
@@ -222,7 +222,7 @@ const ProductController = {
       const imageUrl = `/uploads/products/${filename}`;
 
       // Update product record
-      await ProductModel.update(productId, businessId, { image_url: imageUrl });
+      await productRepo.update(productId, businessId, { image_url: imageUrl });
 
       res.json({ imageUrl, message: 'Image uploaded successfully.' });
     } catch (err) {

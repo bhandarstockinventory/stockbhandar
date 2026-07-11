@@ -1,10 +1,10 @@
-const InventoryModel = require('../models/inventory.model');
+const { inventoryRepo, inventoryService } = require('../repositories');
 
 const InventoryController = {
   // GET /api/inventory/locations
   async getLocations(req, res) {
     try {
-      const locations = await InventoryModel.getLocations(req.user.businessId);
+      const locations = await inventoryRepo.getLocations(req.user.businessId);
       res.json(locations);
     } catch (err) {
       console.error('Get locations error:', err);
@@ -25,15 +25,11 @@ const InventoryController = {
         return res.status(400).json({ error: 'Source and Destination cannot be the same.' });
       }
 
-      const move = await InventoryModel.createMove({
-        businessId: req.user.businessId,
-        userId: req.user.userId,
-        productId,
-        qty: parseInt(qty, 10),
-        sourceLocationId,
-        destLocationId,
-        reference
-      });
+      const move = await inventoryService.createMove(
+        req.user.businessId,
+        req.user.userId,
+        { productId, qty: parseInt(qty, 10), sourceLocationId, destLocationId, reference }
+      );
 
       res.status(201).json(move);
     } catch (err) {
@@ -46,7 +42,7 @@ const InventoryController = {
   async getMoves(req, res) {
     try {
       const { productId, limit, offset } = req.query;
-      const moves = await InventoryModel.getMoves(req.user.businessId, productId, {
+      const moves = await inventoryRepo.getMoves(req.user.businessId, productId, {
         limit: parseInt(limit) || 50,
         offset: parseInt(offset) || 0
       });
@@ -65,7 +61,7 @@ const InventoryController = {
         return res.status(400).json({ error: 'productId and change are required.' });
       }
 
-      const result = await InventoryModel.adjustStock(req.user.businessId, req.user.userId, req.body);
+      const result = await inventoryService.adjustStock(req.user.businessId, req.user.userId, req.body);
       res.status(201).json(result);
     } catch (err) {
       console.error('Adjust stock error:', err);

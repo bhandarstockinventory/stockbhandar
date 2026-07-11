@@ -1,9 +1,9 @@
-const CustomerModel = require('../models/customer.model');
+const { customerRepo } = require('../repositories');
 
 const CustomerController = {
   async getAll(req, res) {
     try {
-      const customers = await CustomerModel.getAll(req.user.businessId);
+      const customers = await customerRepo.getAll(req.user.businessId);
       res.json(customers);
     } catch (err) {
       console.error('Fetch customer error:', err);
@@ -16,7 +16,7 @@ const CustomerController = {
       const { name, phone, email } = req.body;
       if (!name) return res.status(400).json({ error: 'Customer Name is required.' });
       
-      const customer = await CustomerModel.create({
+      const customer = await customerRepo.create({
         businessId: req.user.businessId,
         name, phone, email
       });
@@ -35,7 +35,7 @@ const CustomerController = {
         return res.status(400).json({ error: 'Invalid payment amount.' });
       }
 
-      const customer = await CustomerModel.recordPayment({
+      const customer = await customerRepo.recordPayment({
         businessId: req.user.businessId,
         customerId,
         amount
@@ -49,7 +49,7 @@ const CustomerController = {
 
   async getOrders(req, res) {
     try {
-      const orders = await CustomerModel.getOrders(req.user.businessId, req.params.id);
+      const orders = await customerRepo.getOrders(req.user.businessId, req.params.id);
       res.json(orders);
     } catch (err) {
       console.error('Fetch customer orders error:', err);

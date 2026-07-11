@@ -8,6 +8,11 @@
     "dev": "nodemon server.js"
   },
   "dependencies": {
+    "@app/events": "workspace:*",
+    "@app/inventory": "workspace:*",
+    "@app/repositories": "workspace:*",
+    "@app/sales": "workspace:*",
+    "@app/validation": "workspace:*",
     "@electric-sql/pglite": "^0.5.4",
     "bcrypt": "^5.1.1",
     "cors": "^2.8.5",
