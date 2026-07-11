@@ -1,15 +1,34 @@
+import 'react-native-get-random-values';
+import { v4 as uuidv4 } from 'uuid';
 import { getDB } from '../db/database';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../api/client';
+import { ProductSchema, SaleSchema, CustomerSchema } from '@app/validation';
 
 export const enqueueAction = async (action, payload) => {
+  // Validate payloads before queuing to prevent syncing garbage
+  try {
+    if (action === 'create_product' || action === 'update_product') {
+      ProductSchema.parse(payload);
+    } else if (action === 'create_sale') {
+      SaleSchema.parse(payload);
+    } else if (action === 'create_customer') {
+      CustomerSchema.parse(payload);
+    }
+  } catch (error) {
+    console.error(`Validation failed for action ${action}:`, error.errors);
+    throw new Error('Invalid payload data: ' + error.message);
+  }
+
   const db = getDB();
   const now = new Date().toISOString();
+  const idempotencyKey = uuidv4();
+
   await db.runAsync(
-    `INSERT INTO sync_queue (action, payload, created_at, status, retry_count)
-     VALUES (?, ?, ?, 'pending', 0)`,
-    [action, JSON.stringify(payload), now]
+    `INSERT INTO sync_queue (idempotency_key, action, payload, created_at, status, retry_count)
+     VALUES (?, ?, ?, ?, 'pending', 0)`,
+    [idempotencyKey, action, JSON.stringify(payload), now]
   );
 };
 
@@ -41,7 +60,8 @@ export const processQueue = async () => {
     if (pendingItems.length === 0) return;
 
     const batchData = pendingItems.map(item => ({
-      queue_id: item.id,
+      queue_id: item.id, // Legacy compatibility
+      idempotency_key: item.idempotency_key, // Sprint 5B feature
       action: item.action,
       payload: JSON.parse(item.payload)
     }));
@@ -51,6 +71,7 @@ export const processQueue = async () => {
 
     for (const result of results) {
       if (result.status === 'success') {
+        // If it was cached, we know the backend already processed this key
         await db.runAsync(`UPDATE sync_queue SET status = 'synced' WHERE id = ?`, [result.queue_id]);
         
         const matchedItem = batchData.find(i => i.queue_id === result.queue_id);
@@ -60,6 +81,8 @@ export const processQueue = async () => {
               await db.runAsync(`UPDATE products SET remote_id = ?, sync_status = 'synced' WHERE id = ?`, [result.remote_id, localId]);
           } else if (result.action === 'create_sale') {
               await db.runAsync(`UPDATE sales SET remote_id = ?, sync_status = 'synced' WHERE id = ?`, [result.remote_id, localId]);
+          } else if (result.action === 'create_customer') {
+              await db.runAsync(`UPDATE customers SET remote_id = ?, sync_status = 'synced' WHERE id = ?`, [result.remote_id, localId]);
           }
         }
       } else {
@@ -88,72 +111,90 @@ export const processQueue = async () => {
   } catch (e) {}
 };
 
-const getLastSyncTime = async () => {
+const getLastSequence = async () => {
   const db = getDB();
-  const record = await db.getFirstAsync(`SELECT value FROM sync_meta WHERE key = 'last_sync_at'`);
-  return record ? record.value : '1970-01-01T00:00:00.000Z';
+  const record = await db.getFirstAsync(`SELECT value FROM sync_meta WHERE key = 'last_sequence_number'`);
+  return record ? parseInt(record.value, 10) : 0;
 };
 
-const updateLastSyncTime = async (timestamp) => {
+const updateLastSequence = async (sequence) => {
   const db = getDB();
-  await db.runAsync(`INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_at', ?)`, [timestamp]);
+  await db.runAsync(`INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sequence_number', ?)`, [sequence.toString()]);
 };
 
 export const pullSync = async () => {
     try {
         if (!authValid || !(await canSync())) return;
 
-        const lastSync = await getLastSyncTime();
+        const lastSequence = await getLastSequence();
         const db = getDB();
-        const now = new Date().toISOString();
-        let offset = 0;
-        const limit = 500;
-        let hasMore = true;
 
-        while (hasMore) {
-            const response = await apiClient.get(`/sync?since=${lastSync}&limit=${limit}&offset=${offset}`);
-            const { products, pagination } = response.data;
+        // New Sprint 5A endpoint
+        const response = await apiClient.get(`/sync/pull?since=${lastSequence}`);
+        const { sequence, changes } = response.data;
 
-            if (products && products.length > 0) {
-                for (const p of products) {
-                    const localProd = await db.getFirstAsync(`SELECT id, updated_at FROM products WHERE id = ? OR remote_id = ?`, [p.id, p.remote_id || p.id]);
-                    
+        if (changes) {
+            // Process Products
+            if (changes.products && changes.products.length > 0) {
+                for (const p of changes.products) {
+                    const localProd = await db.getFirstAsync(`SELECT id FROM products WHERE id = ? OR remote_id = ?`, [p.id, p.remote_id || p.id]);
                     if (localProd) {
-                        if (new Date(p.updated_at) > new Date(localProd.updated_at)) {
-                            await db.runAsync(`
-                                UPDATE products 
-                                SET name = ?, price = ?, cost_price = ?, gst_percent = ?, stock = ?, barcode = ?, 
-                                    category = ?, reference = ?, product_type = ?, low_stock_threshold = ?, track_inventory = ?,
-                                    tags = ?, description = ?, weight = ?, volume = ?, internal_notes = ?,
-                                    updated_at = ?, is_deleted = ?, sync_status = 'synced', remote_id = ?
-                                WHERE id = ?`, 
-                                [p.name, p.price, p.cost_price || 0, p.gst_percent || 0, p.stock, p.barcode,
-                                 p.category || 'General', p.reference, p.product_type || 'goods', p.low_stock_threshold || 10, p.track_inventory !== false ? 1 : 0,
-                                 p.tags, p.description, p.weight || 0, p.volume || 0, p.internal_notes,
-                                 p.updated_at, p.is_deleted ? 1 : 0, p.remote_id || p.id, localProd.id]
-                            );
-                        }
+                        await db.runAsync(`
+                            UPDATE products 
+                            SET name = ?, price = ?, cost_price = ?, gst_percent = ?, stock = ?, barcode = ?, 
+                                category = ?, reference = ?, product_type = ?, low_stock_threshold = ?, track_inventory = ?,
+                                tags = ?, description = ?, weight = ?, volume = ?, internal_notes = ?,
+                                updated_at = ?, is_deleted = ?, sync_status = 'synced', remote_id = ?, status = ?, hsn_code = ?, unit = ?, allow_fractions = ?, image_uri = ?, sort_order = ?
+                            WHERE id = ?`, 
+                            [p.name, p.price, p.cost_price || 0, p.gst_percent || 0, p.stock, p.barcode,
+                             p.category || 'General', p.reference, p.product_type || 'goods', p.low_stock_threshold || 10, p.track_inventory !== false ? 1 : 0,
+                             p.tags, p.description, p.weight || 0, p.volume || 0, p.internal_notes,
+                             p.updated_at, p.is_deleted ? 1 : 0, p.remote_id || p.id, p.status || 'active', p.hsn_code, p.unit || 'pcs', p.allow_fractions ? 1 : 0, p.image_url, p.sort_order || 0, localProd.id]
+                        );
                     } else {
                         await db.runAsync(`
                             INSERT INTO products (id, remote_id, name, price, cost_price, gst_percent, stock, barcode,
                                 category, reference, product_type, low_stock_threshold, track_inventory,
                                 tags, description, weight, volume, internal_notes,
-                                updated_at, is_deleted, sync_status)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
+                                updated_at, is_deleted, sync_status, status, hsn_code, unit, allow_fractions, image_uri, sort_order)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?, ?, ?, ?)`,
                             [p.id, p.remote_id || p.id, p.name, p.price, p.cost_price || 0, p.gst_percent || 0, p.stock, p.barcode,
                              p.category || 'General', p.reference, p.product_type || 'goods', p.low_stock_threshold || 10, p.track_inventory !== false ? 1 : 0,
                              p.tags, p.description, p.weight || 0, p.volume || 0, p.internal_notes,
-                             p.updated_at, p.is_deleted ? 1 : 0]
+                             p.updated_at, p.is_deleted ? 1 : 0, p.status || 'active', p.hsn_code, p.unit || 'pcs', p.allow_fractions ? 1 : 0, p.image_url, p.sort_order || 0]
                         );
                     }
                 }
             }
 
-            hasMore = pagination?.hasMore || false;
-            offset = pagination?.nextOffset || 0;
+            // Process Customers
+            if (changes.customers && changes.customers.length > 0) {
+                for (const c of changes.customers) {
+                    const localCust = await db.getFirstAsync(`SELECT id FROM customers WHERE id = ? OR remote_id = ?`, [c.id, c.remote_id || c.id]);
+                    if (localCust) {
+                        await db.runAsync(`
+                            UPDATE customers
+                            SET name = ?, phone = ?, balance = ?, updated_at = ?, sync_status = 'synced', remote_id = ?
+                            WHERE id = ?`,
+                            [c.name, c.phone, c.total_due || 0, c.updated_at, c.remote_id || c.id, localCust.id]
+                        );
+                    } else {
+                        await db.runAsync(`
+                            INSERT INTO customers (id, remote_id, name, phone, balance, updated_at, sync_status)
+                            VALUES (?, ?, ?, ?, ?, ?, 'synced')`,
+                            [c.id, c.remote_id || c.id, c.name, c.phone, c.total_due || 0, c.updated_at]
+                        );
+                    }
+                }
+            }
+            
+            // Note: processing sales pulling isn't strictly necessary for offline POS unless they edit sales from multiple devices.
+            // We focus on products and customers for now.
         }
 
-        await updateLastSyncTime(now);
+        if (sequence > lastSequence) {
+            await updateLastSequence(sequence);
+        }
     } catch (e) {
         if (isAuthError(e)) {
           authValid = false;
@@ -167,9 +208,7 @@ export const pullSync = async () => {
 let syncInterval = null;
 
 export const setupSyncTriggers = () => {
-    // Don't fire sync immediately — wait 3 seconds for auth to hydrate
     setTimeout(async () => {
-      // Reset any failed items so they can retry with the corrected backend
       try {
         const db = getDB();
         await db.runAsync(`UPDATE sync_queue SET status = 'pending', retry_count = 0 WHERE status = 'failed'`);
@@ -178,7 +217,6 @@ export const setupSyncTriggers = () => {
       await pullSync();
     }, 3000);
 
-    // Poll every 15 seconds
     syncInterval = setInterval(async () => {
         await processQueue();
         await pullSync();
@@ -192,7 +230,6 @@ export const setupSyncTriggers = () => {
     });
 };
 
-/** Call after a successful login to immediately sync data. */
 export const triggerImmediateSync = async () => {
   try {
     await processQueue();

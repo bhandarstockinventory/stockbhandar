@@ -605,6 +605,65 @@ db.query(`
     include_store_on_label BOOLEAN DEFAULT true,
     updated_at TIMESTAMPTZ DEFAULT NOW()
   );
+  -- Phase 20: Sync Engine (Sprint 5A)
+  ALTER TABLE businesses ADD COLUMN IF NOT EXISTS sequence_number BIGINT DEFAULT 0;
+  ALTER TABLE products ADD COLUMN IF NOT EXISTS seq BIGINT DEFAULT 0;
+  ALTER TABLE sales ADD COLUMN IF NOT EXISTS seq BIGINT DEFAULT 0;
+  ALTER TABLE customers ADD COLUMN IF NOT EXISTS seq BIGINT DEFAULT 0;
+
+  CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key VARCHAR(255) PRIMARY KEY,
+    business_id INTEGER NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    result JSONB
+  );
+
+  -- Trigger function to auto-increment sequence on mutations
+  CREATE OR REPLACE FUNCTION increment_sequence()
+  RETURNS TRIGGER AS $$
+  DECLARE
+    next_seq BIGINT;
+  BEGIN
+    -- For UPDATEs, if the sequence was already incremented explicitly, skip
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.seq IS DISTINCT FROM OLD.seq THEN
+        RETURN NEW;
+      END IF;
+    END IF;
+
+    -- Only increment for UPDATE if a sync-relevant field changed (or on INSERT/DELETE)
+    -- This requires a global sequence bump on the business
+    UPDATE businesses SET sequence_number = sequence_number + 1
+    WHERE id = NEW.business_id
+    RETURNING sequence_number INTO next_seq;
+
+    IF TG_OP = 'DELETE' THEN
+       RETURN OLD;
+    END IF;
+
+    NEW.seq = next_seq;
+    RETURN NEW;
+  END;
+  $$ LANGUAGE plpgsql;
+
+  -- Since PGlite/Postgres uses IF NOT EXISTS for triggers differently, we drop and recreate
+  DROP TRIGGER IF EXISTS trg_products_seq ON products;
+  CREATE TRIGGER trg_products_seq
+  BEFORE INSERT OR UPDATE ON products
+  FOR EACH ROW
+  EXECUTE FUNCTION increment_sequence();
+
+  DROP TRIGGER IF EXISTS trg_sales_seq ON sales;
+  CREATE TRIGGER trg_sales_seq
+  BEFORE INSERT OR UPDATE ON sales
+  FOR EACH ROW
+  EXECUTE FUNCTION increment_sequence();
+
+  DROP TRIGGER IF EXISTS trg_customers_seq ON customers;
+  CREATE TRIGGER trg_customers_seq
+  BEFORE INSERT OR UPDATE ON customers
+  FOR EACH ROW
+  EXECUTE FUNCTION increment_sequence();
 `)
   .then(() => console.log('✅ Synchronized database schema for Phase 6-19'))
   .catch(e => console.error('Migration error:', e.message));

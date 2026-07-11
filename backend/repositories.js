@@ -15,6 +15,7 @@ const {
   PgCustomerRepository,
   PgSessionRepository,
   PgDashboardRepository,
+  PgSyncRepository,
 } = require('@app/repositories');
 
 const { InventoryService } = require('@app/inventory');
@@ -33,6 +34,7 @@ const inventoryRepo = new PgInventoryRepository(pool);
 const customerRepo = new PgCustomerRepository(pool);
 const sessionRepo = new PgSessionRepository(pool);
 const dashboardRepo = new PgDashboardRepository(pool);
+const syncRepo = new PgSyncRepository(pool);
 
 // ─── Event Bus ────────────────────────────────────────────────────────
 const eventBus = new InMemoryEventBus();
@@ -61,6 +63,7 @@ module.exports = {
   customerRepo,
   sessionRepo,
   dashboardRepo,
+  syncRepo,
   // Services
   inventoryService,
   checkoutService,

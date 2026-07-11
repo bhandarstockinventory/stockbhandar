@@ -84,6 +84,7 @@ export const initDB = async () => {
 
       CREATE TABLE IF NOT EXISTS sync_queue (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        idempotency_key TEXT UNIQUE,
         action TEXT NOT NULL,
         payload TEXT NOT NULL,
         retry_count INTEGER DEFAULT 0,
@@ -107,7 +108,7 @@ export const initDB = async () => {
         cart_data TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
-    `);
+    \`);
 
     // Migration: Add columns for existing databases that may lack them
     const migrationCols = [
@@ -136,6 +137,8 @@ export const initDB = async () => {
       { name: 'sale_items_unit', sql: "ALTER TABLE sale_items ADD COLUMN unit TEXT DEFAULT 'pcs'" },
       { name: 'sale_items_input_unit', sql: "ALTER TABLE sale_items ADD COLUMN input_unit TEXT" },
       { name: 'sale_items_input_qty', sql: 'ALTER TABLE sale_items ADD COLUMN input_qty REAL' },
+      // Sync engine idempotency
+      { name: 'sync_queue_idempotency_key', sql: 'ALTER TABLE sync_queue ADD COLUMN idempotency_key TEXT' },
     ];
 
     for (const col of migrationCols) {

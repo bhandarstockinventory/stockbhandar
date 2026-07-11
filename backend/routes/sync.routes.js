@@ -1,9 +1,15 @@
 const express = require('express');
 const router = express.Router();
-const syncController = require('../controllers/sync.controller');
-const authenticate = require('../middleware/auth');
+const SyncController = require('../controllers/sync.controller');
+const authMiddleware = require('../middleware/auth');
 
-router.get('/', authenticate, syncController.pullSync);
-router.post('/batch', authenticate, syncController.batchSync);
+router.use(authMiddleware);
+
+router.get('/pull', SyncController.pull);
+router.post('/batch', SyncController.batchPush);
+router.get('/status', SyncController.getStatus);
+
+// Backward compatibility for legacy mobile app calling GET /api/sync
+router.get('/', SyncController.pull);
 
 module.exports = router;

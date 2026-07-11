@@ -17,3 +17,4 @@ export { PgInventoryRepository } from './postgres/PgInventoryRepository';
 export { PgCustomerRepository } from './postgres/PgCustomerRepository';
 export { PgSessionRepository } from './postgres/PgSessionRepository';
 export { PgDashboardRepository } from './postgres/PgDashboardRepository';
+export { PgSyncRepository } from './postgres/PgSyncRepository';
