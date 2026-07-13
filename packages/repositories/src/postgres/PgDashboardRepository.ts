@@ -1,7 +1,7 @@
-import { DbPool } from '../types';
+import { DbPool, Logger } from '../types';
 
 export class PgDashboardRepository {
-  constructor(private pool: DbPool) {}
+  constructor(private pool: DbPool, private logger?: Logger) {}
 
   async getDashboard(businessId: number) {
     const { rows: salesRows } = await this.pool.query(

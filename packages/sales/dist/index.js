@@ -20,280 +20,416 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
-  CheckoutService: () => CheckoutService,
-  POSSession: () => POSSession,
+  AddItemToSaleHandler: () => AddItemToSaleHandler,
+  ApplyDiscountHandler: () => ApplyDiscountHandler,
+  CompleteSaleHandler: () => CompleteSaleHandler,
+  ConsolePrinterAdapter: () => ConsolePrinterAdapter,
+  POSCatalogProjection: () => POSCatalogProjection,
+  ReceiptHandler: () => ReceiptHandler,
   Sale: () => Sale,
-  SaleItem: () => SaleItem
+  SalesSummaryProjection: () => SalesSummaryProjection,
+  StartSaleHandler: () => StartSaleHandler,
+  SyncStatusProjection: () => SyncStatusProjection,
+  TopProductsProjection: () => TopProductsProjection
 });
 module.exports = __toCommonJS(index_exports);
 
-// src/domain/SaleItem.ts
-var SaleItem = class {
-  constructor(data) {
-    if (data.quantity <= 0) throw new Error("Quantity must be positive");
-    if (data.unitPrice < 0) throw new Error("Unit price cannot be negative");
-    this.productId = data.productId;
-    this.productName = data.productName;
-    this.quantity = data.quantity;
-    this.unitPrice = data.unitPrice;
-    this.gstPercent = data.gstPercent;
-    this.costPrice = data.costPrice ?? 0;
+// src/domain/Sale.ts
+var import_platform = require("@app/platform");
+var Sale = class _Sale {
+  constructor(id, state, serverId) {
+    this.id = id;
+    this.state = state;
+    this.serverId = serverId;
+    this.version = 1;
+    this.isDeleted = false;
+    this.events = [];
+    this.createdAt = Date.now();
+    this.updatedAt = Date.now();
   }
-  // ─── Calculations ────────────────────────────────────────────
-  /** Subtotal before GST: unitPrice × quantity */
-  get lineTotal() {
-    return this.unitPrice * this.quantity;
+  static draft(id, terminalId, userId) {
+    const sale = new _Sale(id, {
+      terminalId,
+      userId,
+      status: "DRAFT",
+      items: [],
+      totals: {
+        subtotal: import_platform.Money.fromDecimal(0),
+        discountTotal: import_platform.Money.fromDecimal(0),
+        taxTotal: import_platform.Money.fromDecimal(0),
+        grandTotal: import_platform.Money.fromDecimal(0)
+      },
+      payments: []
+    });
+    sale.events.push({
+      id: crypto.randomUUID(),
+      type: "SaleDraftCreated",
+      aggregateId: id,
+      aggregateType: "Sale",
+      context: "Sales",
+      payload: { terminalId, userId },
+      timestamp: Date.now(),
+      version: 1
+    });
+    return sale;
   }
-  /** GST amount for this line */
-  get lineGst() {
-    return this.lineTotal * (this.gstPercent / 100);
+  updateFromPipeline(items, totals) {
+    this.ensureNotImmutable();
+    this.state.items = items;
+    this.state.totals = totals;
+    this.incrementVersion();
   }
-  /** Total including GST */
-  get lineTotalWithGst() {
-    return this.lineTotal + this.lineGst;
+  addPayment(payment) {
+    this.ensureNotImmutable();
+    this.state.payments.push(payment);
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: "PaymentAddedToSale",
+      aggregateId: this.id,
+      aggregateType: "Sale",
+      context: "Sales",
+      payload: { payment },
+      timestamp: Date.now(),
+      version: this.version
+    });
   }
-  /** Cost for this line: costPrice × quantity */
-  get lineCost() {
-    return this.costPrice * this.quantity;
+  suspend() {
+    this.ensureNotImmutable();
+    this.state.status = "SUSPENDED";
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: "SaleSuspended",
+      aggregateId: this.id,
+      aggregateType: "Sale",
+      context: "Sales",
+      payload: {},
+      timestamp: Date.now(),
+      version: this.version
+    });
   }
-  /** Profit for this line (before GST) */
-  get lineProfit() {
-    return this.lineTotal - this.lineCost;
+  complete() {
+    this.ensureNotImmutable();
+    const getAmount = (m) => m?.toDecimal ? m.toDecimal() : m?.amount ?? Number(m);
+    const totalPaid = this.state.payments.reduce((sum, p) => sum + getAmount(p.amount), 0);
+    if (totalPaid < getAmount(this.state.totals.grandTotal)) {
+      throw new Error("Cannot complete sale: Not fully paid.");
+    }
+    this.state.status = "COMPLETED";
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: "SaleCompleted",
+      aggregateId: this.id,
+      aggregateType: "Sale",
+      context: "Sales",
+      payload: {
+        totals: this.state.totals,
+        payments: this.state.payments,
+        items: this.state.items
+      },
+      timestamp: Date.now(),
+      version: this.version
+    });
   }
-  /** Returns a plain object suitable for API response / persistence */
-  toJSON() {
-    return {
-      productId: this.productId,
-      quantity: this.quantity,
-      unitPrice: this.unitPrice,
-      totalPrice: this.lineTotal
+  ensureNotImmutable() {
+    if (this.state.status === "COMPLETED" || this.state.status === "VOIDED" || this.state.status === "RETURNED") {
+      throw new Error(`Sale is immutable in status: ${this.state.status}`);
+    }
+  }
+  incrementVersion() {
+    this.version++;
+    this.updatedAt = Date.now();
+  }
+  getDomainEvents() {
+    return this.events;
+  }
+  clearDomainEvents() {
+    this.events = [];
+  }
+  toSnapshot() {
+    return { ...this.state };
+  }
+  conflictPolicy() {
+    return "Immutable";
+  }
+};
+
+// src/handlers/SaleHandlers.ts
+var import_platform2 = require("@app/platform");
+var StartSaleHandler = class {
+  constructor(repo) {
+    this.repo = repo;
+  }
+  async execute(command) {
+    const id = crypto.randomUUID();
+    const sale = Sale.draft(id, command.payload.terminalId, command.payload.userId);
+    await this.repo.save(sale);
+    return id;
+  }
+};
+var AddItemToSaleHandler = class {
+  constructor(repo) {
+    this.repo = repo;
+  }
+  async execute(command) {
+    const sale = await this.repo.findById(command.payload.saleId);
+    if (!sale) throw new Error("Sale not found");
+    const items = [...sale.state.items];
+    const existing = items.find((i) => i.lineItemId === command.payload.productId);
+    if (existing) {
+      const e = existing;
+      e.quantity += command.payload.quantity;
+      e.lineTotal = { ...e.lineTotal, amount: e.quantity * e.unitPrice.amount };
+      e.finalLineTotal = e.lineTotal;
+    } else {
+      items.push({
+        lineItemId: command.payload.productId,
+        quantity: command.payload.quantity,
+        unitPrice: { amount: command.payload.price, currency: "INR", precision: 2 },
+        lineTotal: { amount: command.payload.quantity * command.payload.price, currency: "INR", precision: 2 },
+        discountAmount: { amount: 0, currency: "INR", precision: 2 },
+        taxes: [],
+        taxTotal: { amount: 0, currency: "INR", precision: 2 },
+        finalLineTotal: { amount: command.payload.quantity * command.payload.price, currency: "INR", precision: 2 }
+      });
+    }
+    const subtotal = items.reduce((acc, i) => acc + i.finalLineTotal.amount, 0);
+    const totals = {
+      subtotal: new import_platform2.Money(subtotal, "INR", 2),
+      discountTotal: sale.state.totals.discountTotal,
+      taxTotal: new import_platform2.Money(0, "INR", 2),
+      grandTotal: new import_platform2.Money(subtotal - sale.state.totals.discountTotal.amount, "INR", 2)
+    };
+    sale.updateFromPipeline(items, totals);
+    await this.repo.save(sale);
+    return sale.state;
+  }
+};
+var ApplyDiscountHandler = class {
+  constructor(repo) {
+    this.repo = repo;
+  }
+  async execute(command) {
+    const sale = await this.repo.findById(command.payload.saleId);
+    if (!sale) throw new Error("Sale not found");
+    const discountAmount = command.payload.amount;
+    const subtotal = sale.state.totals.subtotal.amount;
+    const totals = {
+      ...sale.state.totals,
+      discountTotal: new import_platform2.Money(discountAmount, "INR", 2),
+      grandTotal: new import_platform2.Money(subtotal - discountAmount, "INR", 2)
+    };
+    sale.updateFromPipeline(sale.state.items, totals);
+    await this.repo.save(sale);
+    return sale.state;
+  }
+};
+var CompleteSaleHandler = class {
+  constructor(repo) {
+    this.repo = repo;
+  }
+  async execute(command) {
+    const sale = await this.repo.findById(command.payload.saleId);
+    if (!sale) throw new Error("Sale not found");
+    for (const payment of command.payload.payments) {
+      sale.addPayment({
+        ...payment,
+        amount: {
+          amount: payment.amount,
+          currency: "INR",
+          precision: 2
+        }
+      });
+    }
+    sale.complete();
+    await this.repo.save(sale);
+  }
+};
+
+// src/handlers/ReceiptHandler.ts
+var ConsolePrinterAdapter = class {
+  async getStatus() {
+    return "ONLINE";
+  }
+  async printReceipt(content) {
+    console.log(`
+=========================================
+          RECEIPT PRINT JOB
+=========================================
+${content}
+=========================================
+`);
+  }
+};
+var ReceiptHandler = class {
+  constructor() {
+    this.printer = new ConsolePrinterAdapter();
+  }
+  async handle(event) {
+    if (event.type === "ReceiptRequested" || event.type === "SaleCompleted") {
+      const saleId = event.payload.id || event.aggregateId;
+      const total = event.payload.totals?.grandTotal?.amount || event.payload.totals?.grandTotal || 0;
+      const content = `
+Sale ID: ${saleId}
+Date: ${(/* @__PURE__ */ new Date()).toLocaleString()}
+-----------------------------------------
+TOTAL: \u20B9${total}
+-----------------------------------------
+Thank you for your purchase!
+      `;
+      await this.printer.printReceipt(content);
+    }
+  }
+};
+
+// src/read-models/POSCatalogProjection.ts
+var import_platform3 = require("@app/platform");
+var POSCatalogProjection = class extends import_platform3.BaseProjection {
+  constructor() {
+    super("POSCatalogProjection");
+    this.products = /* @__PURE__ */ new Map();
+  }
+  loadInitialState(products) {
+    this.products.clear();
+    for (const p of products) {
+      this.products.set(p.id, p);
+    }
+  }
+  async handle(event) {
+    if (event.type === "CatalogProductCreated") {
+      const id = event.aggregateId || event.payload.id || event.payload.productId;
+      this.products.set(id, {
+        id,
+        name: event.payload.name,
+        price: event.payload.prices?.[0]?.price || 0,
+        availableStock: 0,
+        barcode: event.payload.barcodes?.[0]?.barcode
+      });
+    } else if (event.type === "CatalogProductUpdated") {
+      const product = this.products.get(event.aggregateId);
+      if (product) {
+        product.name = event.payload.name || product.name;
+      }
+    } else if (event.type === "StockAdjusted" || event.type === "StockReceived") {
+      const product = this.products.get(event.payload.productId);
+      if (product) {
+        if (event.type === "StockAdjusted") {
+          product.availableStock += event.payload.quantityAdjusted || 0;
+        } else {
+          product.availableStock += event.payload.quantityReceived || 0;
+        }
+      }
+    } else if (event.type === "SaleCompleted") {
+      for (const item of event.payload.items || []) {
+        const product = this.products.get(item.productId || item.lineItemId);
+        if (product) {
+          product.availableStock -= item.quantity;
+        }
+      }
+    }
+  }
+  getAll() {
+    return Array.from(this.products.values());
+  }
+  getById(id) {
+    return this.products.get(id);
+  }
+  search(query) {
+    const lowerQuery = query.toLowerCase();
+    return this.getAll().filter(
+      (p) => p.name.toLowerCase().includes(lowerQuery) || p.barcode && p.barcode.includes(query)
+    );
+  }
+  async rebuild() {
+    this.products.clear();
+  }
+};
+
+// src/read-models/DashboardProjections.ts
+var import_platform4 = require("@app/platform");
+var SalesSummaryProjection = class extends import_platform4.BaseProjection {
+  constructor() {
+    super("SalesSummaryProjection");
+    this.summary = { todaysSales: 0, todaysOrders: 0, lowStockCount: 0 };
+  }
+  async handle(event) {
+    if (event.type === "SaleCompleted") {
+      this.summary.todaysOrders++;
+      this.summary.todaysSales += event.payload.totals?.grandTotal?.amount || event.payload.totals?.grandTotal || 0;
+    }
+  }
+  async rebuild() {
+    this.summary = { todaysSales: 0, todaysOrders: 0, lowStockCount: 0 };
+  }
+  getSummary() {
+    return this.summary;
+  }
+};
+var TopProductsProjection = class extends import_platform4.BaseProjection {
+  constructor() {
+    super("TopProductsProjection");
+    this.productSales = /* @__PURE__ */ new Map();
+  }
+  async handle(event) {
+    if (event.type === "SaleCompleted") {
+      const items = event.payload.totals?.items || event.payload.items || [];
+      for (const item of items) {
+        const existing = this.productSales.get(item.productId) || { name: item.name || item.productId, quantity: 0 };
+        existing.quantity += item.quantity;
+        this.productSales.set(item.productId, existing);
+      }
+    }
+  }
+  async rebuild() {
+    this.productSales.clear();
+  }
+  getTopProducts(limit = 5) {
+    return Array.from(this.productSales.values()).sort((a, b) => b.quantity - a.quantity).slice(0, limit);
+  }
+};
+var SyncStatusProjection = class extends import_platform4.BaseProjection {
+  constructor() {
+    super("SyncStatusProjection");
+    this.status = {
+      isOnline: true,
+      pendingEvents: 0,
+      lastSync: Date.now()
     };
   }
-};
-
-// src/domain/Sale.ts
-var Sale = class {
-  constructor(data) {
-    if (data.items.length === 0) {
-      throw new Error("Sale must have at least one item");
+  async handle(event) {
+    if (event.type === "NetworkStatusChanged") {
+      this.status.isOnline = event.payload.isOnline;
+    } else if (event.type === "SyncCompleted") {
+      this.status.lastSync = Date.now();
+      this.status.pendingEvents = 0;
+    } else if (event.type === "EventQueued") {
+      this.status.pendingEvents++;
     }
-    if (data.paymentType === "Customer Account" && !data.customerId) {
-      throw new Error("Customer is required for credit sales");
-    }
-    const subtotal = data.items.reduce((sum, item) => sum + item.lineTotal, 0);
-    const discount = data.discountAmount ?? 0;
-    if (discount < 0) throw new Error("Discount cannot be negative");
-    if (discount > subtotal) throw new Error("Discount cannot exceed subtotal");
-    this.items = data.items;
-    this.discountAmount = discount;
-    this.paymentType = data.paymentType || "cash";
-    this.customerId = data.customerId ?? null;
   }
-  // ─── Aggregated Calculations ──────────────────────────────────
-  /** Sum of all line totals (before GST, before discount) */
-  get subtotal() {
-    return this.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  async rebuild() {
+    this.status = {
+      isOnline: true,
+      pendingEvents: 0,
+      lastSync: Date.now()
+    };
   }
-  /** Sum of all line GST amounts */
-  get totalGst() {
-    return this.items.reduce((sum, item) => sum + item.lineGst, 0);
-  }
-  /** Grand total: subtotal + GST - discount */
-  get total() {
-    return this.subtotal + this.totalGst - this.discountAmount;
-  }
-  /** Total cost of goods sold */
-  get totalCost() {
-    return this.items.reduce((sum, item) => sum + item.lineCost, 0);
-  }
-  /** Total profit (revenue - cost - discount) */
-  get totalProfit() {
-    return this.subtotal - this.totalCost - this.discountAmount;
-  }
-  /** Total number of items (sum of quantities) */
-  get itemCount() {
-    return this.items.reduce((sum, item) => sum + item.quantity, 0);
-  }
-  /** Number of unique products */
-  get lineCount() {
-    return this.items.length;
-  }
-  // ─── Status ──────────────────────────────────────────────────
-  /** Sale status based on payment type */
-  get status() {
-    return this.paymentType === "Customer Account" ? "CREDIT" : "PAID";
-  }
-  /** Whether this sale is on credit */
-  get isCredit() {
-    return this.status === "CREDIT";
-  }
-  /** Whether customer's due balance should be updated */
-  get affectsCustomerDue() {
-    return this.isCredit && this.customerId !== null;
-  }
-};
-
-// src/domain/POSSession.ts
-var POSSession = class {
-  constructor(data) {
-    if (data.openingCash < 0) throw new Error("Opening cash cannot be negative");
-    this.openingCash = data.openingCash;
-    this.cashSales = data.cashSales ?? 0;
-    this.cashIn = data.cashIn ?? 0;
-    this.cashOut = data.cashOut ?? 0;
-    this.closingCash = data.closingCash ?? null;
-  }
-  // ─── Calculations ────────────────────────────────────────────
-  /**
-   * Expected cash in the drawer.
-   * Formula: opening + cash sales + manual cash-in - manual cash-out
-   *
-   * This is the formula from PgSessionRepository.calculateExpectedCash()
-   */
-  get expectedCash() {
-    return this.openingCash + this.cashSales + this.cashIn - this.cashOut;
-  }
-  /**
-   * Difference between actual closing cash and expected.
-   * Positive = surplus (more cash than expected)
-   * Negative = shortage (less cash than expected)
-   * null = session still open
-   */
-  get cashDifference() {
-    if (this.closingCash === null) return null;
-    return this.closingCash - this.expectedCash;
-  }
-  /** Whether there's a shortage (cashier owes money) */
-  get hasShortage() {
-    const diff = this.cashDifference;
-    if (diff === null) return false;
-    return diff < -0.01;
-  }
-  /** Whether there's a surplus (extra cash) */
-  get hasSurplus() {
-    const diff = this.cashDifference;
-    if (diff === null) return false;
-    return diff > 0.01;
-  }
-  /** Whether the session is balanced */
-  get isBalanced() {
-    const diff = this.cashDifference;
-    if (diff === null) return false;
-    return Math.abs(diff) <= 0.01;
-  }
-};
-
-// src/services/CheckoutService.ts
-var import_inventory = require("@app/inventory");
-var CheckoutService = class {
-  constructor(productRepo, saleRepo, sessionRepo, eventBus) {
-    this.productRepo = productRepo;
-    this.saleRepo = saleRepo;
-    this.sessionRepo = sessionRepo;
-    this.eventBus = eventBus;
-  }
-  /**
-   * Execute a checkout.
-   *
-   * @throws Error if no active session, product not found, insufficient stock,
-   *         empty items, or credit sale without customer.
-   */
-  async checkout(businessId, userId, data) {
-    if (!data.items || data.items.length === 0) {
-      throw new Error("items array is required and must not be empty.");
-    }
-    if (data.paymentType === "Customer Account" && !data.customerId) {
-      throw new Error("Customer selection is required when checking out on credit.");
-    }
-    const session = await this.sessionRepo.getActiveSession(businessId, userId);
-    if (!session) {
-      throw new Error("Cannot process sale: No active POS session found.");
-    }
-    const saleItems = [];
-    for (const item of data.items) {
-      const raw = await this.productRepo.findById(item.productId, businessId);
-      if (!raw) {
-        throw new Error(`Product ID ${item.productId} not found.`);
-      }
-      const product = this.hydrateProduct(raw);
-      if (!product.canFulfill(item.quantity)) {
-        throw new Error(
-          `Insufficient stock for "${product.name}". Available: ${product.stock}`
-        );
-      }
-      const unitPrice = item.unitPrice !== void 0 ? parseFloat(String(item.unitPrice)) : product.price;
-      saleItems.push(new SaleItem({
-        productId: product.id,
-        productName: product.name,
-        quantity: item.quantity,
-        unitPrice,
-        gstPercent: product.gstPercent,
-        costPrice: product.costPrice
-      }));
-    }
-    const sale = new Sale({
-      items: saleItems,
-      discountAmount: data.discountAmount,
-      paymentType: data.paymentType,
-      customerId: data.customerId
-    });
-    const result = await this.saleRepo.createSale({
-      businessId,
-      userId,
-      sessionId: session.id,
-      customerId: sale.customerId,
-      items: sale.items.map((i) => ({
-        productId: i.productId,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice
-      })),
-      discountAmount: sale.discountAmount,
-      paymentType: sale.paymentType
-    });
-    await this.eventBus.publish("SaleCompleted", {
-      saleId: result.id,
-      businessId,
-      userId,
-      items: sale.items.map((i) => ({
-        productId: i.productId,
-        quantity: i.quantity
-      })),
-      customerId: sale.customerId,
-      total: sale.total,
-      isCredit: sale.isCredit
-    });
-    return result;
-  }
-  // ─── Private Helpers ────────────────────────────────────────────
-  hydrateProduct(raw) {
-    return new import_inventory.Product({
-      id: raw.id,
-      businessId: raw.business_id,
-      name: raw.name,
-      price: parseFloat(raw.price),
-      costPrice: parseFloat(raw.cost_price || "0"),
-      gstPercent: parseFloat(raw.gst_percent || "0"),
-      stock: parseInt(raw.stock, 10),
-      lowStockThreshold: parseInt(raw.low_stock_threshold || "10", 10),
-      trackInventory: raw.track_inventory !== false,
-      status: raw.status || "active",
-      category: raw.category || "General",
-      productType: raw.product_type || "goods",
-      unit: raw.unit || "pcs",
-      allowFractions: raw.allow_fractions || false,
-      sku: raw.sku,
-      barcode: raw.barcode,
-      hsnCode: raw.hsn_code,
-      description: raw.description,
-      weight: parseFloat(raw.weight || "0"),
-      volume: parseFloat(raw.volume || "0")
-    });
+  getStatus() {
+    return this.status;
   }
 };
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  CheckoutService,
-  POSSession,
+  AddItemToSaleHandler,
+  ApplyDiscountHandler,
+  CompleteSaleHandler,
+  ConsolePrinterAdapter,
+  POSCatalogProjection,
+  ReceiptHandler,
   Sale,
-  SaleItem
+  SalesSummaryProjection,
+  StartSaleHandler,
+  SyncStatusProjection,
+  TopProductsProjection
 });

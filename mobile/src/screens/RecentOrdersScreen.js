@@ -77,8 +77,20 @@ export default function RecentOrdersScreen({ navigation }) {
         ListEmptyComponent={
           !isLoading && (
             <View style={styles.emptyContainer}>
-              <Feather name="inbox" size={48} color={theme.colors.border} />
-              <Text style={styles.emptyText}>No recent orders found</Text>
+              <View style={{ backgroundColor: theme.colors.surfaceSubdued, padding: 24, borderRadius: 100, marginBottom: 20 }}>
+                <Feather name="shopping-bag" size={48} color={theme.colors.primary} />
+              </View>
+              <Text style={[styles.emptyText, { fontSize: 18, color: theme.colors.text, fontWeight: '600' }]}>No sales recorded yet</Text>
+              <Text style={{ textAlign: 'center', marginTop: 8, color: theme.colors.textSecondary, maxWidth: '80%', lineHeight: 20 }}>
+                Your recent orders will appear here. Go to the POS screen to ring up your first customer.
+              </Text>
+              <TouchableOpacity 
+                style={{ marginTop: 24, backgroundColor: theme.colors.primary, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}
+                onPress={() => navigation.navigate('POS')}
+              >
+                <Feather name="shopping-cart" size={18} color="white" style={{ marginRight: 8 }} />
+                <Text style={{ color: 'white', fontWeight: '600', fontSize: 16 }}>Open Register</Text>
+              </TouchableOpacity>
             </View>
           )
         }

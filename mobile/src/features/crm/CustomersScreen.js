@@ -314,9 +314,24 @@ export default function CustomersScreen({ navigation }) {
             renderItem={renderCustomerItem}
             ListEmptyComponent={!isLoading && (
               <View style={styles.emptyContainer}>
-                <Feather name="users" size={48} color={theme.colors.textMuted} style={{ marginBottom: 16, opacity: 0.3 }} />
-                <Text style={styles.emptyText}>{searchQuery ? 'No customers match your search' : 'No customers yet'}</Text>
-                <Text style={styles.emptySubtext}>Tap "Add customer" to get started</Text>
+                <View style={{ backgroundColor: theme.colors.surfaceSubdued, padding: 24, borderRadius: 100, marginBottom: 20 }}>
+                  <Feather name="users" size={48} color={theme.colors.primary} />
+                </View>
+                <Text style={styles.emptyText}>{searchQuery ? 'No customers match your search' : 'Start building your customer base'}</Text>
+                <Text style={[styles.emptySubtext, { textAlign: 'center', marginTop: 8, maxWidth: '80%' }]}>
+                  {searchQuery 
+                    ? 'Check the spelling or try a different search term.'
+                    : 'Add customers to track their purchases, manage credit (Udhaar), and send personalized invoices.'}
+                </Text>
+                {!searchQuery && (
+                  <Pressable 
+                    style={{ marginTop: 24, backgroundColor: theme.colors.primary, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}
+                    onPress={() => setShowCreateModal(true)}
+                  >
+                    <Feather name="plus" size={18} color="white" style={{ marginRight: 8 }} />
+                    <Text style={{ color: 'white', fontWeight: '600', fontSize: 16 }}>Add your first customer</Text>
+                  </Pressable>
+                )}
               </View>
             )}
           />

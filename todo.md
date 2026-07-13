@@ -7,6 +7,8 @@ This is the ultimate roadmap and checklist to transform the Custom POS MVP into 
 - [ ] **Data Model:** Ensure `unit_price`, `cost_price`, `gst_percent` are properly mapped in sync payload between mobile and backend.
 - [ ] **Offline Sync:** Add visual indicator (syncing icon/spinner) in the mobile app header when `processQueue` and `pullSync` are running.
 - [ ] **Crash Analytics:** Integrate Sentry or standard error logging.
+- [ ] **POS Settings:** Pass `customUnits` from product settings into `useCart` when settings are loaded to support custom metrics.
+- [ ] **Backend Gateways:** Implement proper Postgres repository adapters for `getProductsInfo`, `getCustomerInfo`, and Procurement gateways in `registry.ts` (currently mocked).
 
 ---
 

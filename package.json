@@ -3,8 +3,16 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "dev:backend": "pnpm --filter custom-pos-backend dev",
-    "dev:mobile": "pnpm --filter custom-pos-mobile start"
+    "dev:backend": "pnpm --filter @app/api dev",
+    "dev:web": "pnpm --filter @app/web dev",
+    "dev:mobile": "cd mobile && npx expo start",
+    "create-domain": "tsx scripts/create-domain.ts",
+    "architecture:audit": "tsx scripts/architecture-audit.ts",
+    "adr:check": "tsx scripts/adr-check.ts",
+    "certify": "tsx scripts/certify.ts",
+    "generate:context": "tsx scripts/generate-module.ts",
+    "dependency:graph": "tsx scripts/dependency-graph.ts",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

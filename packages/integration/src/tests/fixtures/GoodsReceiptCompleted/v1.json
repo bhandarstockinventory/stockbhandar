@@ -1,0 +1,28 @@
+{
+  "eventId": "grn-v1-evt-1",
+  "eventType": "GoodsReceiptCompletedIntegrationEvent",
+  "schemaVersion": 1,
+  "eventVersion": 1,
+  "occurredAt": 1783908200000,
+  "tenantId": "tenant-1",
+  "correlationId": "corr-1",
+  "causationId": "caus-1",
+  "producer": "procurement",
+  "data": {
+    "grnId": "grn-1",
+    "supplierId": "supp-1",
+    "totalValueDecimal": 3000,
+    "purchaseOrderId": "po-1",
+    "businessId": "business-1",
+    "tenantId": "tenant-1",
+    "documentNumber": "GRN-001",
+    "items": [
+      {
+        "productId": "prod-1",
+        "quantity": 20,
+        "unitCost": 150,
+        "locationId": "loc-1"
+      }
+    ]
+  }
+}

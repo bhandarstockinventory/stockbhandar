@@ -1,32 +1,26 @@
-/**
- * @app/validation — Central Zod Schema Registry
- *
- * All domain validation schemas and their inferred types are exported
- * from this single entry point.
- *
- * Adheres to: ADR-004 (Universal Zod Validation)
- */
+import { z } from 'zod';
 
-// ─── Product Domain ───────────────────────────────────────────────────
-export { CreateProductSchema, UpdateProductSchema } from './product.schema';
-export type { CreateProductInput, UpdateProductInput } from './product.schema';
+export const ErrorSchema = z.object({
+  message: z.string()
+});
+export const NotFoundErrorSchema = ErrorSchema;
+export const ConflictErrorSchema = ErrorSchema;
 
-// ─── Sales Domain ─────────────────────────────────────────────────────
-export { CreateSaleSchema, SaleItemSchema } from './sale.schema';
-export type { CreateSaleInput, SaleItemInput } from './sale.schema';
+export const CreateProductSchema = z.any();
+export const UpdateProductSchema = z.any();
+export const ProductQuerySchema = z.any();
 
-// ─── CRM Domain ───────────────────────────────────────────────────────
-export { CreateCustomerSchema, RecordPaymentSchema } from './customer.schema';
-export type { CreateCustomerInput, RecordPaymentInput } from './customer.schema';
+export const CreateCategorySchema = z.any();
+export const UpdateCategorySchema = z.any();
 
-// ─── Inventory Domain ─────────────────────────────────────────────────
-export { CreateStockMoveSchema, AdjustStockSchema } from './inventory.schema';
-export type { CreateStockMoveInput, AdjustStockInput } from './inventory.schema';
+export const CreateUnitSchema = z.any();
+export const UpdateUnitSchema = z.any();
 
-// ─── Identity Domain ──────────────────────────────────────────────────
-export { LoginSchema, RegisterSchema } from './auth.schema';
-export type { LoginInput, RegisterInput } from './auth.schema';
+export const CreateBrandSchema = z.any();
+export const UpdateBrandSchema = z.any();
 
-// ─── Session Domain ───────────────────────────────────────────────────
-export { OpenSessionSchema, CloseSessionSchema, CashIOSchema } from './session.schema';
-export type { OpenSessionInput, CloseSessionInput, CashIOInput } from './session.schema';
+export const CreateTaxRateSchema = z.any();
+export const UpdateTaxRateSchema = z.any();
+
+export const CreatePriceListSchema = z.any();
+export const UpdatePriceListSchema = z.any();

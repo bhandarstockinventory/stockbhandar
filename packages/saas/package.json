@@ -1,0 +1,20 @@
+{
+  "name": "@app/saas",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs --clean --no-dts && tsc --emitDeclarationOnly --outDir dist",
+    "dev": "tsup src/index.ts --format cjs --watch"
+  },
+  "dependencies": {
+    "@app/platform": "workspace:*",
+    "@app/shared": "workspace:*",
+    "@app/events": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.2",
+    "typescript": "^5.4.5"
+  }
+}

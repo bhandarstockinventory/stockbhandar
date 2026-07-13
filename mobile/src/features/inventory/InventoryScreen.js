@@ -130,8 +130,26 @@ export default function InventoryScreen() {
         renderItem={activeTab === 'stock' ? ({ item }) => <ProductRow product={item} onPress={() => {}} /> : renderMoveItem}
         ListEmptyComponent={!isLoading && (
           <View style={styles.emptyContainer}>
-            <Feather name={activeTab === 'stock' ? 'package' : 'activity'} size={48} color={theme.colors.textMuted} style={styles.emptyIcon} />
-            <Text style={styles.emptyText}>No {activeTab} found</Text>
+            <View style={{ backgroundColor: theme.colors.surfaceSubdued, padding: 24, borderRadius: 100, marginBottom: 20 }}>
+              <Feather name={activeTab === 'stock' ? 'package' : 'activity'} size={48} color={theme.colors.primary} />
+            </View>
+            <Text style={styles.emptyText}>
+              {activeTab === 'stock' ? 'Your inventory is empty' : 'No stock movements yet'}
+            </Text>
+            <Text style={[styles.emptySubtext, { textAlign: 'center', marginTop: 8, maxWidth: '80%' }]}>
+              {activeTab === 'stock' 
+                ? 'Products you add will appear here. Track your stock levels across all locations.' 
+                : 'Transfer stock between locations or receive new goods to see your ledger activity here.'}
+            </Text>
+            {activeTab === 'ledger' && (
+              <Pressable 
+                style={{ marginTop: 24, backgroundColor: theme.colors.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 8, flexDirection: 'row', alignItems: 'center' }}
+                onPress={() => setShowMoveModal(true)}
+              >
+                <Feather name="repeat" size={16} color="white" style={{ marginRight: 8 }} />
+                <Text style={{ color: 'white', fontWeight: '600' }}>Transfer Stock</Text>
+              </Pressable>
+            )}
           </View>
         )}
       />

@@ -1,7 +1,8 @@
-import { DbPool } from '../types';
+import { DbPool, Logger } from '../types';
 export declare class PgDashboardRepository {
     private pool;
-    constructor(pool: DbPool);
+    private logger?;
+    constructor(pool: DbPool, logger?: Logger | undefined);
     getDashboard(businessId: number): Promise<{
         todaySales: number;
         todayOrders: number;

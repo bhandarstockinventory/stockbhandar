@@ -1,1 +1,16 @@
-{ "name": "@app/procurement", "version": "1.0.0", "private": true }
+{
+  "name": "@app/procurement",
+  "version": "1.0.0",
+  "main": "src/index.ts",
+  "dependencies": {
+    "@app/platform": "workspace:*",
+    "@app/database": "workspace:*",
+    "@app/events": "workspace:*",
+    "@app/shared": "workspace:*",
+    "@app/inventory": "workspace:*",
+    "@app/integration": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

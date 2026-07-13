@@ -1,23 +1,10 @@
-import { DbPool } from '../types';
-export declare class PgCustomerRepository {
-    private pool;
-    constructor(pool: DbPool);
-    create(data: {
-        businessId: number;
-        name: string;
-        phone?: string | null;
-        email?: string | null;
-    }): Promise<any>;
-    getAll(businessId: number): Promise<any[]>;
-    recordPayment(data: {
-        businessId: number;
-        customerId: number;
-        amount: number;
-    }): Promise<any>;
-    getOrders(businessId: number, customerId: number): Promise<any[]>;
-    /**
-     * Update customer total_due — used by CRMOnSaleCompleted handler.
-     */
-    updateDue(customerId: number, businessId: number, amount: number): Promise<void>;
+import { ICustomerRepository, CustomerAggregate } from '@app/crm';
+export declare class PgCustomerRepository implements ICustomerRepository {
+    save(customer: CustomerAggregate): Promise<CustomerAggregate>;
+    upsertSnapshot(state: any): Promise<void>;
+    findById(id: string, businessId: number): Promise<CustomerAggregate | null>;
+    search(businessId: number, query?: string): Promise<CustomerAggregate[]>;
+    getCustomerBalance(id: string, businessId: number): Promise<number>;
+    private mapToAggregate;
 }
 //# sourceMappingURL=PgCustomerRepository.d.ts.map

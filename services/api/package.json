@@ -5,18 +5,22 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsup src/server.ts --format cjs --clean",
+    "build": "tsup src/server.ts --format cjs --clean --external mock-aws-s3,aws-sdk,nock,@mapbox/node-pre-gyp",
     "start": "node dist/server.js",
     "lint": "eslint src/"
   },
   "dependencies": {
+    "@app/crm": "workspace:^",
     "@app/events": "workspace:*",
     "@app/inventory": "workspace:*",
+    "@app/master-data": "workspace:*",
     "@app/repositories": "workspace:*",
     "@app/sales": "workspace:*",
     "@app/validation": "workspace:*",
     "@electric-sql/pglite": "^0.5.4",
     "@fastify/cors": "^9.0.1",
+    "@fastify/swagger": "^8.15.0",
+    "@fastify/swagger-ui": "^2.1.0",
     "fastify": "^4.26.2",
     "fastify-type-provider-zod": "^1.1.9",
     "jsonwebtoken": "^9.0.2",

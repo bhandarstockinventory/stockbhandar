@@ -1,7 +1,7 @@
-import { DbPool } from '../types';
+import { DbPool, Logger } from '../types';
 
 export class PgSyncRepository {
-  constructor(private pool: DbPool) {}
+  constructor(private pool: DbPool, private logger?: Logger) {}
 
   /**
    * Retrieves all records that have changed since the provided sequence number.

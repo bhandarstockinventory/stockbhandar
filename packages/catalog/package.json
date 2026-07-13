@@ -1,0 +1,22 @@
+{
+  "name": "@app/catalog",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs --clean --no-dts && tsc --emitDeclarationOnly --outDir dist",
+    "dev": "tsup src/index.ts --format cjs --watch"
+  },
+  "dependencies": {
+    "@app/platform": "workspace:*",
+    "@app/shared": "workspace:*",
+    "@app/events": "workspace:*",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/uuid": "^9.0.8",
+    "tsup": "^8.0.2",
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,7 +1,8 @@
-import { DbPool } from '../types';
+import { DbPool, Logger } from '../types';
 export declare class PgSessionRepository {
     private pool;
-    constructor(pool: DbPool);
+    private logger?;
+    constructor(pool: DbPool, logger?: Logger | undefined);
     create(data: {
         businessId: number;
         userId: number;

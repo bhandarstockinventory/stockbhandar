@@ -1,102 +1,153 @@
-/**
- * Sale Domain Entity
- *
- * Aggregates SaleItems and computes sale-level totals.
- * Determines sale status (PAID/CREDIT) based on payment type.
- *
- * Extracted from: PgSaleRepository.createSale() lines 45-48
- *                 (discount, total, status determination)
- */
+import { AggregateRoot, ConflictPolicy, Money, Quantity } from '@app/platform';
+import { PipelineResultItem, PipelineTotals } from '../pipeline/CalculationPipeline';
 
-import { SaleItem } from './SaleItem';
+export type SaleStatus = 'DRAFT' | 'SUSPENDED' | 'COMPLETED' | 'VOIDED' | 'RETURNED';
 
-export type PaymentType = 'cash' | 'card' | 'upi' | 'Customer Account';
-export type SaleStatus = 'PAID' | 'CREDIT';
+export interface SalePayment {
+  id: string;
+  method: string; // e.g. Cash, Card, UPI
+  amount: Money;
+  timestamp: number;
+}
 
-export class Sale {
-  public readonly items: SaleItem[];
-  public readonly discountAmount: number;
-  public readonly paymentType: PaymentType;
-  public readonly customerId: number | null;
+export interface SaleState {
+  customerId?: string;
+  terminalId: string;
+  userId: string;
+  status: SaleStatus;
+  items: PipelineResultItem[];
+  totals: PipelineTotals;
+  payments: SalePayment[];
+}
 
-  constructor(data: {
-    items: SaleItem[];
-    discountAmount?: number;
-    paymentType?: PaymentType;
-    customerId?: number | null;
-  }) {
-    if (data.items.length === 0) {
-      throw new Error('Sale must have at least one item');
+export class Sale implements AggregateRoot<SaleState> {
+  public version: number = 1;
+  public isDeleted: boolean = false;
+  public createdAt: number;
+  public updatedAt: number;
+  private events: any[] = [];
+
+  constructor(
+    public id: string,
+    public state: SaleState,
+    public serverId?: string
+  ) {
+    this.createdAt = Date.now();
+    this.updatedAt = Date.now();
+  }
+
+  static draft(id: string, terminalId: string, userId: string): Sale {
+    const sale = new Sale(id, {
+      terminalId,
+      userId,
+      status: 'DRAFT',
+      items: [],
+      totals: {
+        subtotal: Money.fromDecimal(0),
+        discountTotal: Money.fromDecimal(0),
+        taxTotal: Money.fromDecimal(0),
+        grandTotal: Money.fromDecimal(0)
+      },
+      payments: []
+    });
+
+    sale.events.push({
+      id: crypto.randomUUID(),
+      type: 'SaleDraftCreated',
+      aggregateId: id,
+      aggregateType: 'Sale',
+      context: 'Sales',
+      payload: { terminalId, userId },
+      timestamp: Date.now(),
+      version: 1
+    });
+
+    return sale;
+  }
+
+  updateFromPipeline(items: PipelineResultItem[], totals: PipelineTotals) {
+    this.ensureNotImmutable();
+    this.state.items = items;
+    this.state.totals = totals;
+    this.incrementVersion();
+    // In Draft mode, this might fire very frequently. Might not want to emit event for every cart edit unless needed.
+  }
+
+  addPayment(payment: SalePayment) {
+    this.ensureNotImmutable();
+    this.state.payments.push(payment);
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: 'PaymentAddedToSale',
+      aggregateId: this.id,
+      aggregateType: 'Sale',
+      context: 'Sales',
+      payload: { payment },
+      timestamp: Date.now(),
+      version: this.version
+    });
+  }
+
+  suspend() {
+    this.ensureNotImmutable();
+    this.state.status = 'SUSPENDED';
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: 'SaleSuspended',
+      aggregateId: this.id,
+      aggregateType: 'Sale',
+      context: 'Sales',
+      payload: {},
+      timestamp: Date.now(),
+      version: this.version
+    });
+  }
+
+  complete() {
+    this.ensureNotImmutable();
+    
+    const getAmount = (m: any) => m?.toDecimal ? m.toDecimal() : (m?.amount ?? Number(m));
+    const totalPaid = this.state.payments.reduce((sum, p) => sum + getAmount(p.amount), 0);
+    if (totalPaid < getAmount(this.state.totals.grandTotal)) {
+      throw new Error("Cannot complete sale: Not fully paid.");
     }
 
-    // Credit sales require a customer
-    if (data.paymentType === 'Customer Account' && !data.customerId) {
-      throw new Error('Customer is required for credit sales');
+    this.state.status = 'COMPLETED';
+    this.incrementVersion();
+    this.events.push({
+      id: crypto.randomUUID(),
+      type: 'SaleCompleted',
+      aggregateId: this.id,
+      aggregateType: 'Sale',
+      context: 'Sales',
+      payload: {
+        totals: this.state.totals,
+        payments: this.state.payments,
+        items: this.state.items
+      },
+      timestamp: Date.now(),
+      version: this.version
+    });
+  }
+
+  private ensureNotImmutable() {
+    if (this.state.status === 'COMPLETED' || this.state.status === 'VOIDED' || this.state.status === 'RETURNED') {
+      throw new Error(`Sale is immutable in status: ${this.state.status}`);
     }
-
-    // Discount cannot exceed subtotal
-    const subtotal = data.items.reduce((sum, item) => sum + item.lineTotal, 0);
-    const discount = data.discountAmount ?? 0;
-    if (discount < 0) throw new Error('Discount cannot be negative');
-    if (discount > subtotal) throw new Error('Discount cannot exceed subtotal');
-
-    this.items = data.items;
-    this.discountAmount = discount;
-    this.paymentType = (data.paymentType as PaymentType) || 'cash';
-    this.customerId = data.customerId ?? null;
   }
 
-  // ─── Aggregated Calculations ──────────────────────────────────
-
-  /** Sum of all line totals (before GST, before discount) */
-  get subtotal(): number {
-    return this.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  private incrementVersion() {
+    this.version++;
+    this.updatedAt = Date.now();
   }
 
-  /** Sum of all line GST amounts */
-  get totalGst(): number {
-    return this.items.reduce((sum, item) => sum + item.lineGst, 0);
-  }
-
-  /** Grand total: subtotal + GST - discount */
-  get total(): number {
-    return this.subtotal + this.totalGst - this.discountAmount;
-  }
-
-  /** Total cost of goods sold */
-  get totalCost(): number {
-    return this.items.reduce((sum, item) => sum + item.lineCost, 0);
-  }
-
-  /** Total profit (revenue - cost - discount) */
-  get totalProfit(): number {
-    return this.subtotal - this.totalCost - this.discountAmount;
-  }
-
-  /** Total number of items (sum of quantities) */
-  get itemCount(): number {
-    return this.items.reduce((sum, item) => sum + item.quantity, 0);
-  }
-
-  /** Number of unique products */
-  get lineCount(): number {
-    return this.items.length;
-  }
-
-  // ─── Status ──────────────────────────────────────────────────
-
-  /** Sale status based on payment type */
-  get status(): SaleStatus {
-    return this.paymentType === 'Customer Account' ? 'CREDIT' : 'PAID';
-  }
-
-  /** Whether this sale is on credit */
-  get isCredit(): boolean {
-    return this.status === 'CREDIT';
-  }
-
-  /** Whether customer's due balance should be updated */
-  get affectsCustomerDue(): boolean {
-    return this.isCredit && this.customerId !== null;
+  getDomainEvents() { return this.events; }
+  clearDomainEvents() { this.events = []; }
+  toSnapshot(): SaleState { return { ...this.state }; }
+  
+  conflictPolicy(): ConflictPolicy {
+    return 'Immutable';
   }
 }

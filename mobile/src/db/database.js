@@ -108,7 +108,7 @@ export const initDB = async () => {
         cart_data TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
-    \`);
+    `);
 
     // Migration: Add columns for existing databases that may lack them
     const migrationCols = [

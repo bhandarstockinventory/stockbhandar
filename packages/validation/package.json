@@ -2,13 +2,9 @@
   "name": "@app/validation",
   "version": "1.0.0",
   "private": true,
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "scripts": {
-    "build": "tsup src/index.ts --format cjs --clean --no-dts && tsc --emitDeclarationOnly --outDir dist",
-    "dev": "tsup src/index.ts --format cjs --watch"
-  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
   "dependencies": {
-    "zod": "^4.3.6"
+    "zod": "^3.23.8"
   }
 }

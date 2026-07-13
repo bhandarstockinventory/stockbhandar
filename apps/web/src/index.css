@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "../../../packages/ui/src/tokens/globals.css";
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  
+  /* Map legacy retail variables to shadcn tokens for backward compatibility */
+  --color-retail-primary: var(--color-primary);
+  --color-retail-primary-hover: color-mix(in srgb, var(--color-primary) 90%, black);
+  
+  --color-retail-bg: var(--color-background);
+  --color-retail-surface: var(--color-card);
+  --color-retail-surface-hover: var(--color-muted);
+  --color-retail-border: var(--color-border);
+
+  --color-retail-text: var(--color-foreground);
+  --color-retail-text-muted: var(--color-muted-foreground);
+  
+  --color-retail-success: hsl(142.1 76.2% 36.3%);
+  --color-retail-warning: hsl(38 92% 50%);
+  --color-retail-error: var(--color-destructive);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Custom Scrollbar for Workspace */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-muted-foreground/30;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-muted-foreground/50;
+}

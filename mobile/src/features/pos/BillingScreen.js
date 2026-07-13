@@ -67,7 +67,7 @@ export default function BillingScreen({ navigation }) {
   // ─── Hooks ───
   const { localSettings } = useLocalPOSSettings();
   const { settings } = usePOSSettings();
-  const cart = useCart();  // TODO: pass customUnits from product settings when loaded
+  const cart = useCart(); 
   const cartSubtotal = useMemo(() => {
     return cart.cart.reduce((sum, item) => sum + (item._localTotal || 0), 0);
   }, [cart.cart]);

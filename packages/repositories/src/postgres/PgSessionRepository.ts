@@ -1,7 +1,7 @@
-import { DbPool } from '../types';
+import { DbPool, Logger } from '../types';
 
 export class PgSessionRepository {
-  constructor(private pool: DbPool) {}
+  constructor(private pool: DbPool, private logger?: Logger) {}
 
   async create(data: { businessId: number; userId: number; openingCash?: number }) {
     const { rows } = await this.pool.query(

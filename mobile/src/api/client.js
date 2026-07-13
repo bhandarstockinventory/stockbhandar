@@ -5,8 +5,8 @@ import { Platform } from 'react-native';
 // Use localhost for web, LAN IP for physical mobile devices
 const LAN_IP = '192.168.1.7';
 const HOST = Platform.OS === 'web' ? 'localhost' : LAN_IP;
-const BASE_URL = `http://${HOST}:3000/api`;
-export const API_BASE = `http://${HOST}:3000`;
+const BASE_URL = `http://${HOST}:3001/v2`;
+export const API_BASE = `http://${HOST}:3001`;
 
 
 const apiClient = axios.create({

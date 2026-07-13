@@ -1,0 +1,58 @@
+import { AggregateRoot, ConflictPolicy } from '@app/platform';
+import { Money } from '@app/shared';
+import { ProductBarcode } from './ProductBarcode';
+import { ProductVariant } from './ProductVariant';
+export interface CatalogProductState {
+    readonly tenantId: string;
+    readonly businessId: string;
+    readonly categoryId: string | null;
+    readonly brandId: string | null;
+    readonly unitId: string | null;
+    readonly taxCategoryId: string | null;
+    readonly name: string;
+    readonly sku: string;
+    readonly description: string | null;
+    readonly costPrice: Money;
+    readonly retailPrice: Money;
+    readonly trackInventory: boolean;
+    readonly reorderLevel: number;
+    readonly isActive: boolean;
+    readonly barcodes: ProductBarcode[];
+    readonly variants: ProductVariant[];
+}
+export declare class CatalogProduct implements AggregateRoot<CatalogProductState> {
+    readonly id: string;
+    version: number;
+    readonly isDeleted: boolean;
+    readonly createdAt: number;
+    readonly updatedAt: number;
+    private _state;
+    private _domainEvents;
+    constructor(id: string, version: number, isDeleted: boolean, createdAt: number, updatedAt: number, _state: CatalogProductState);
+    tenantId(): string;
+    businessId(): string;
+    categoryId(): string | null;
+    brandId(): string | null;
+    unitId(): string | null;
+    taxCategoryId(): string | null;
+    name(): string;
+    sku(): string;
+    description(): string | null;
+    costPrice(): Money;
+    retailPrice(): Money;
+    trackInventory(): boolean;
+    reorderLevel(): number;
+    barcodes(): ProductBarcode[];
+    variants(): ProductVariant[];
+    isActive(): boolean;
+    static create(id: string, tenantId: string, businessId: string, name: string, sku: string, costPrice: Money, retailPrice: Money, categoryId: string | null, brandId: string | null, unitId: string | null, taxCategoryId: string | null, createdAt: number): CatalogProduct;
+    static reconstitute(data: any): CatalogProduct;
+    updateDetails(name: string, sku: string): void;
+    addBarcode(barcode: ProductBarcode): void;
+    addVariant(variant: ProductVariant): void;
+    getDomainEvents(): any[];
+    clearDomainEvents(): void;
+    conflictPolicy(): ConflictPolicy;
+    toSnapshot(): CatalogProductState;
+}
+export type CatalogProductStateSnapshot = ReturnType<CatalogProduct['toSnapshot']>;

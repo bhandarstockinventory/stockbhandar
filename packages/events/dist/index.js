@@ -22,6 +22,7 @@ var index_exports = {};
 __export(index_exports, {
   EVENTS: () => EVENTS,
   InMemoryEventBus: () => InMemoryEventBus,
+  createAuditOnSaleCompleted: () => createAuditOnSaleCompleted,
   createCRMOnSaleCompleted: () => createCRMOnSaleCompleted,
   createInventoryOnSaleCompleted: () => createInventoryOnSaleCompleted
 });
@@ -72,14 +73,55 @@ function createCRMOnSaleCompleted(customerRepo) {
   };
 }
 
+// src/handlers/AuditOnSaleCompleted.ts
+function createAuditOnSaleCompleted(teamRepo) {
+  return async function AuditOnSaleCompleted(event) {
+    await teamRepo.logActivity(
+      event.businessId,
+      event.userId,
+      "sale_completed",
+      "sale",
+      event.saleId,
+      {
+        total: event.total,
+        itemCount: event.items.length,
+        isCredit: event.isCredit,
+        customerId: event.customerId
+      },
+      null
+    );
+  };
+}
+
 // src/index.ts
 var EVENTS = {
-  SALE_COMPLETED: "SaleCompleted"
+  SALE_COMPLETED: "SaleCompleted",
+  UNIT_CREATED: "UnitCreated",
+  UNIT_UPDATED: "UnitUpdated",
+  UNIT_ARCHIVED: "UnitArchived",
+  CATEGORY_CREATED: "CategoryCreated",
+  CATEGORY_UPDATED: "CategoryUpdated",
+  CATEGORY_ARCHIVED: "CategoryArchived",
+  BRAND_CREATED: "BrandCreated",
+  BRAND_UPDATED: "BrandUpdated",
+  BRAND_ARCHIVED: "BrandArchived",
+  TAXRATE_CREATED: "TaxRateCreated",
+  TAXRATE_UPDATED: "TaxRateUpdated",
+  TAXRATE_ARCHIVED: "TaxRateArchived",
+  PRICELIST_CREATED: "PriceListCreated",
+  PRICELIST_UPDATED: "PriceListUpdated",
+  PRICELIST_ARCHIVED: "PriceListArchived",
+  PRODUCT_CREATED: "ProductCreated",
+  PRODUCT_UPDATED: "ProductUpdated",
+  PRODUCT_ARCHIVED: "ProductArchived",
+  STOCK_RECEIVED: "StockReceived",
+  STOCK_ADJUSTED: "StockAdjusted"
 };
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   EVENTS,
   InMemoryEventBus,
+  createAuditOnSaleCompleted,
   createCRMOnSaleCompleted,
   createInventoryOnSaleCompleted
 });
